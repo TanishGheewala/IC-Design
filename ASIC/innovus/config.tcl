@@ -113,9 +113,68 @@ set SRAM_LIB      $SRAM_DIR/sky130_sram_2kbyte_1rw1r_32x512_8_TT_1p8V_25C.lib
 set SRAM_GDS      $SRAM_DIR/$SRAM_NAME.gds
 
 ###############################################################################
+# I/O pad library  (sky130_fd_io + Efabless sky130_ef_io wrappers, open_pdks)
+#
+# Only the padded design (DESIGN=chip) uses these. All of them live under
+# $PDK_ROOT/libs.ref/sky130_fd_io/. File names differ a little between
+# open_pdks versions, so check them with  ls $PDK_ROOT/libs.ref/sky130_fd_io/*
+# and override if needed:
+#     export IO_LEFS="/path/a.lef /path/b.lef"
+#     export IO_LIBS="/path/x.lib ..."
+#     export IO_GDS="/path/a.gds /path/b.gds"
+###############################################################################
+set IO_REF $PDK_ROOT/libs.ref/sky130_fd_io
+
+if {[info exists env(IO_LEFS)]} {
+    set IO_LEFS $env(IO_LEFS)
+} else {
+    set IO_LEFS [list $IO_REF/lef/sky130_fd_io.lef $IO_REF/lef/sky130_ef_io.lef]
+}
+# Typical corner to match the std cells: 1.8 V core, 3.3 V I/O, 25C.
+if {[info exists env(IO_LIBS)]} {
+    set IO_LIBS $env(IO_LIBS)
+} else {
+    set IO_LIBS [lsort [glob -nocomplain $IO_REF/lib/*tt_025C_1v80_3v30*.lib]]
+}
+# ef_io GDS references the fd_io cells, so both are merged at streamOut.
+if {[info exists env(IO_GDS)]} {
+    set IO_GDS $env(IO_GDS)
+} else {
+    set IO_GDS [list $IO_REF/gds/sky130_fd_io.gds $IO_REF/gds/sky130_ef_io.gds]
+}
+
+# Pad-ring cells (must match the cell names used in ASIC/padframe/chip_top.v and chip.io)
+set IO_GPIO_CELL    sky130_ef_io__gpiov2_pad_wrapped
+set IO_CORNER_CELL  sky130_ef_io__corner_pad
+set IO_POWER_CELLS  [list sky130_ef_io__vccd_lvc_clamped_pad  sky130_ef_io__vssd_lvc_clamped_pad \
+                          sky130_ef_io__vddio_hvc_clamped_pad sky130_ef_io__vssio_hvc_clamped_pad \
+                          sky130_ef_io__vdda_hvc_clamped_pad  sky130_ef_io__vssa_hvc_clamped_pad]
+set IO_CONNECT_CELL sky130_ef_io__connect_vcchib_vccd_and_vswitch_vddio_slice_20um
+# Ring fillers, largest first. They carry the supply buses between pads, so the
+# ring must be gap-free (addIoFiller -fillAnyGap).
+set IO_FILLER_CELLS [list sky130_ef_io__com_bus_slice_20um sky130_ef_io__com_bus_slice_10um \
+                          sky130_ef_io__com_bus_slice_5um  sky130_ef_io__com_bus_slice_1um]
+
+# Space (um) between the inner edge of the pad ring and the core box. This has
+# to fit the core power ring (~12 um) plus signal routing from core to pads.
+# The pad ring depth itself is read from the LEF at floorplan time.
+set IO_CORE_GAP 60
+
+# Pad-ring supply nets (besides VDD/VSS, which the pads' VCCD/VSSD buses use).
+#   VCCHIB is shorted to VCCD and VSWITCH to VDDIO by the connect slice, so
+#   they map onto VDD and VDDIO. The quiet buses VDDIO_Q/VSSIO_Q stay their
+#   own nets (as in Caravel).
+set IO_POWER_NETS  [list VDDIO VDDA VDDIO_Q]
+set IO_GROUND_NETS [list VSSIO VSSA VSSIO_Q]
+
+set PADFRAME_DIR $REPO_ROOT/ASIC/padframe
+
+###############################################################################
 # Per-design settings
 #   TOP_OF      : top cell name in the synthesized netlist (matches Genus)
 #   USES_SRAM   : 1 if the design contains SRAM macros, 0 otherwise
+#   chip        : soc core + pad ring. Netlist = Genus soc netlist + the
+#                 hand-written ASIC/padframe/chip_top.v (no separate synth).
 ###############################################################################
 # Synthesis wrappers follow the <design>_synth_top convention (see
 # ASIC/genus/wrappers/). alu + core wrappers exist; system/soc wrappers are
@@ -128,6 +187,7 @@ array set TOP_OF {
     spi      spi_synth_top
     system   system_synth_top
     soc      soc_synth_top
+    chip     chip_top
 }
 array set USES_SRAM {
     alu      0
@@ -137,6 +197,7 @@ array set USES_SRAM {
     spi      0
     system   1
     soc      1
+    chip     1
 }
 
 if {![info exists TOP_OF($DESIGN)]} {
@@ -149,9 +210,23 @@ set HAS_SRAM    $USES_SRAM($DESIGN)
 ###############################################################################
 # Handoff from Genus  (Person 1 writes <design>_netlist.v and <design>.sdc)
 ###############################################################################
-set GENUS_OUT $REPO_ROOT/ASIC/genus/out/$DESIGN
-set NETLIST   $GENUS_OUT/${DESIGN}_netlist.v
-set SDC_FILE  $GENUS_OUT/${DESIGN}.sdc
+#   NETLIST can be a list of files (init_verilog takes a list).
+#   CORE_PREFIX : hierarchy prefix of the soc instance, for the instance names
+#                 used in step_place_sram (SRAM banks, the dut/core0 guide).
+set HAS_PADS [expr {$DESIGN eq "chip"}]
+if {$HAS_PADS} {
+    set GENUS_OUT   $REPO_ROOT/ASIC/genus/out/soc
+    set NETLIST     [list $GENUS_OUT/soc_netlist.v $PADFRAME_DIR/chip_top.v]
+    set SDC_FILE    $PADFRAME_DIR/chip_top.sdc
+    set IO_FILE     $PADFRAME_DIR/chip.io
+    set CORE_PREFIX u_soc/
+} else {
+    set GENUS_OUT   $REPO_ROOT/ASIC/genus/out/$DESIGN
+    set NETLIST     [list $GENUS_OUT/${DESIGN}_netlist.v]
+    set SDC_FILE    $GENUS_OUT/${DESIGN}.sdc
+    set IO_FILE     ""
+    set CORE_PREFIX ""
+}
 
 ###############################################################################
 # Power / ground
