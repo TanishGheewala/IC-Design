@@ -165,6 +165,7 @@ proc step_init {} {
     global TECH_LEF STD_CELL_LEF SRAM_LEF NETLIST TOP_MODULE
     global POWER_NET GROUND_NET
     global init_mmmc_file init_lef_file init_verilog init_top_cell init_pwr_net init_gnd_net
+    global init_design_uniquify
     global MIN_ROUTE_LAYER MAX_ROUTE_LAYER DONT_USE_CELLS
     global HAS_PADS IO_LEFS IO_LIBS IO_POWER_NETS IO_GROUND_NETS
 
@@ -207,6 +208,13 @@ proc step_init {} {
         set init_pwr_net [concat $POWER_NET  $IO_POWER_NETS]
         set init_gnd_net [concat $GROUND_NET $IO_GROUND_NETS]
     }
+
+    # CTS ("netlist must be uniquified") and optimization need every module
+    # to be instantiated only once. chip_top.v reuses its pad wrappers
+    # (chip_pad_bidir x10, ...), so let init_design make unique copies
+    # (chip_pad_bidir_0, _1, ...). Instance names don't change, so chip.io
+    # still matches. No effect on the Genus netlists, which are already unique.
+    set init_design_uniquify 1
 
     init_design
     setDesignMode -bottomRoutingLayer $MIN_ROUTE_LAYER -topRoutingLayer $MAX_ROUTE_LAYER
