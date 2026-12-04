@@ -1,5 +1,5 @@
 ###############################################################################
-# chip_top.sdc -- timing constraints for the padded chip (Innovus, design=chip)
+# chip_top.sdc -- timing constraints for the padded chip 
 #
 # Same intent as ASIC/genus/constraints/soc.sdc, rewritten for the chip_top
 # ports. I/O delays are now at the package pins, so they include the pad
@@ -17,7 +17,7 @@ set clk_src [get_pins -quiet p05_clk/io/IN]
 if {[sizeof_collection $clk_src] == 0} {
     set clk_src [get_pins u_soc/clk]
 }
-create_clock -name clk -period 20.000 $clk_src
+create_clock -name clk -period 33.333 $clk_src
 set_clock_uncertainty 0.3 [get_clocks clk]
 set_clock_transition  0.1 [get_clocks clk]
 
