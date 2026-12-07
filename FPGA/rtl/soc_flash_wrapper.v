@@ -9,7 +9,12 @@ module soc_flash_wrapper (
     input wire rst_n,
     input wire rx,
     output wire tx,
-    inout wire [9:0] gpio_inout
+    inout wire [9:0] gpio_inout,
+    output wire hs,
+    output wire vs,
+    output wire [3:0] red,
+    output wire [3:0] green,
+    output wire [3:0] blue
 );
 
     //gpio and flash wries
@@ -33,7 +38,12 @@ module soc_flash_wrapper (
         .cs_n(cs_n),
         .gpio_in(gpio_in),
         .gpio_out(gpio_out),
-        .gpio_oe(gpio_oe)
+        .gpio_oe(gpio_oe),
+        .hs(hs),
+        .vs(vs),
+        .red(red),
+        .green(green),
+        .blue(blue)
     );
 
     genvar i;
