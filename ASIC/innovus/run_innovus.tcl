@@ -1,7 +1,7 @@
 ###############################################################################
 # run_innovus.tcl  --  Place-and-route flow for the IC-Design chip (Innovus)
 #
-# Launch with:   ./run_innovus.sh <design>        (design = alu | core | system | soc | chip)
+# Launch with:   ./run_innovus.sh <design>        (design = alu | core | system | soc)
 #
 # Consumes the Genus handoff (ASIC/genus/out/<design>/<design>_netlist.v + .sdc)
 # and runs:  init -> floorplan -> (SRAM place) -> well taps/end caps -> power ->
@@ -34,9 +34,8 @@ proc check_file {label path} {
 proc step_check {} {
     global NETLIST SDC_FILE TECH_LEF STD_CELL_LEF STD_LIB STD_GDS GDS_MAP
     global HAS_SRAM SRAM_LEF SRAM_LIB SRAM_GDS DESIGN TOP_MODULE QRC_TECH
-    global HAS_PADS
     puts "=== checking inputs for design '$DESIGN' (top: $TOP_MODULE) ==="
-    foreach f $NETLIST { check_file "Netlist" $f }
+    check_file "Netlist"        $NETLIST
     check_file "SDC"            $SDC_FILE
     check_file "Tech LEF"       $TECH_LEF
     check_file "Std-cell LEF"   $STD_CELL_LEF
@@ -54,70 +53,6 @@ proc step_check {} {
         check_file "RC tech file" $QRC_TECH
     } else {
         puts "  NOTE: no QRC_TECH set -> RC is estimated from the LEF (rough post-route timing)."
-    }
-    if {$HAS_PADS} { check_pad_inputs }
-}
-
-# Return the LEF macro names / liberty cell names defined in a list of files.
-proc lef_macros {files} {
-    set names {}
-    foreach f $files {
-        set fp [open $f r]
-        foreach line [split [read $fp] "\n"] {
-            if {[regexp {^\s*MACRO\s+(\S+)} $line -> m]} { lappend names $m }
-        }
-        close $fp
-    }
-    return $names
-}
-proc lib_cells {files} {
-    set names {}
-    foreach f $files {
-        set fp [open $f r]
-        set txt [read $fp]
-        close $fp
-        foreach {- c} [regexp -all -inline {\mcell\s*\(\s*"?([A-Za-z0-9_]+)"?\s*\)} $txt] {
-            lappend names $c
-        }
-    }
-    return $names
-}
-
-# Pad-ring inputs: files exist, and every pad cell the netlist/chip.io use is
-# really in the IO LEF (cell names vary between open_pdks versions).
-proc check_pad_inputs {} {
-    global IO_LEFS IO_LIBS IO_GDS IO_FILE
-    global IO_GPIO_CELL IO_CORNER_CELL IO_POWER_CELLS IO_CONNECT_CELL IO_FILLER_CELLS
-    foreach f $IO_LEFS { check_file "IO LEF" $f }
-    foreach f $IO_GDS  { check_file "IO GDS" $f }
-    check_file "IO placement file" $IO_FILE
-    if {[llength $IO_LIBS] == 0} {
-        puts "ERROR: no IO liberty files found (IO_LIBS is empty)."
-        puts "       ls \$PDK_ROOT/libs.ref/sky130_fd_io/lib and set IO_LIBS."
-        exit 1
-    }
-    foreach f $IO_LIBS { check_file "IO .lib" $f }
-    puts "  IO libs: [join $IO_LIBS "\n           "]"
-
-    set macros [lef_macros $IO_LEFS]
-    set need [concat $IO_GPIO_CELL $IO_CORNER_CELL $IO_POWER_CELLS \
-                     $IO_CONNECT_CELL $IO_FILLER_CELLS]
-    set missing {}
-    foreach c $need {
-        if {[lsearch -exact $macros $c] < 0} { lappend missing $c }
-    }
-    if {[llength $missing]} {
-        puts "ERROR: these pad cells are not in the IO LEFs:"
-        foreach c $missing { puts "    $c" }
-        puts "       Available sky130_ef_io cells:"
-        foreach m [lsort [lsearch -all -inline $macros sky130_ef_io__*]] { puts "    $m" }
-        puts "       Fix the IO_* cell names in config.tcl (and chip.io / chip_top.v)."
-        exit 1
-    }
-    # No timing model for the signal pad = I/O paths are untimed. Allowed, but say so.
-    if {[lsearch -exact [lib_cells $IO_LIBS] $IO_GPIO_CELL] < 0} {
-        puts "  WARNING: $IO_GPIO_CELL has no timing model in IO_LIBS -> pad delays"
-        puts "           are not timed, and the clock falls back to u_soc/clk (see chip_top.sdc)."
     }
 }
 
@@ -139,22 +74,6 @@ proc connect_global_nets {} {
         globalNetConnect $POWER_NET  -type pgpin -pin vccd1 -all
         globalNetConnect $GROUND_NET -type pgpin -pin vssd1 -all
     }
-
-    # Pad-ring supply buses (sky130_ef_io). Every pad, corner and slice has
-    # these pins; the buses connect by abutment, these just name the nets.
-    #   VCCD/VCCHIB -> VDD (1.8 V core; VCCHIB is shorted to VCCD by the connect slice)
-    #   VSSD        -> VSS
-    #   VDDIO/VSWITCH -> VDDIO (3.3 V; VSWITCH is shorted to VDDIO by the connect slice)
-    global HAS_PADS
-    if {$HAS_PADS} {
-        foreach {net pin} [list \
-            $POWER_NET  VCCD    $POWER_NET  VCCHIB  $GROUND_NET VSSD \
-            VDDIO       VDDIO   VDDIO       VSWITCH VSSIO       VSSIO \
-            VDDIO_Q     VDDIO_Q VSSIO_Q     VSSIO_Q \
-            VDDA        VDDA    VSSA        VSSA ] {
-            globalNetConnect $net -type pgpin -pin $pin -all
-        }
-    }
 }
 
 ###############################################################################
@@ -165,14 +84,11 @@ proc step_init {} {
     global TECH_LEF STD_CELL_LEF SRAM_LEF NETLIST TOP_MODULE
     global POWER_NET GROUND_NET
     global init_mmmc_file init_lef_file init_verilog init_top_cell init_pwr_net init_gnd_net
-    global init_design_uniquify
     global MIN_ROUTE_LAYER MAX_ROUTE_LAYER DONT_USE_CELLS
-    global HAS_PADS IO_LEFS IO_LIBS IO_POWER_NETS IO_GROUND_NETS
 
     # ---- Multi-Mode Multi-Corner setup (one typical corner) -----------------
     set libs [list $STD_LIB]
     if {$HAS_SRAM} { lappend libs $SRAM_LIB }
-    if {$HAS_PADS} { set libs [concat $libs $IO_LIBS] }
 
     set mmmc $OUT_DIR/mmmc.tcl
     set fp [open $mmmc w]
@@ -196,7 +112,6 @@ proc step_init {} {
     # ---- Physical + logical inputs for init_design --------------------------
     set lefs [list $TECH_LEF $STD_CELL_LEF]
     if {$HAS_SRAM} { lappend lefs $SRAM_LEF }
-    if {$HAS_PADS} { set lefs [concat $lefs $IO_LEFS] }
 
     set init_mmmc_file $mmmc
     set init_lef_file  $lefs
@@ -204,17 +119,6 @@ proc step_init {} {
     set init_top_cell  $TOP_MODULE
     set init_pwr_net   $POWER_NET
     set init_gnd_net   $GROUND_NET
-    if {$HAS_PADS} {
-        set init_pwr_net [concat $POWER_NET  $IO_POWER_NETS]
-        set init_gnd_net [concat $GROUND_NET $IO_GROUND_NETS]
-    }
-
-    # CTS ("netlist must be uniquified") and optimization need every module
-    # to be instantiated only once. chip_top.v reuses its pad wrappers
-    # (chip_pad_bidir x10, ...), so let init_design make unique copies
-    # (chip_pad_bidir_0, _1, ...). Instance names don't change, so chip.io
-    # still matches. No effect on the Genus netlists, which are already unique.
-    set init_design_uniquify 1
 
     init_design
     setDesignMode -bottomRoutingLayer $MIN_ROUTE_LAYER -topRoutingLayer $MAX_ROUTE_LAYER
@@ -236,139 +140,12 @@ proc step_init {} {
 # 2. floorplan -- size the core from target utilization, then connect power
 ###############################################################################
 proc step_floorplan {} {
-    global TARGET_UTIL ASPECT CORE_MARGIN CORE_SITE HAS_PADS IO_CORE_GAP
+    global TARGET_UTIL ASPECT CORE_MARGIN CORE_SITE
 
-    if {$HAS_PADS} {
-        # Same core size as the unpadded soc run (same util/aspect), with the
-        # core-to-die margin widened to fit the pad ring plus a routing gap.
-        # Margins measured from the die edge, not from the pad ring.
-        set depth [pad_ring_depth]
-        set m [expr {$depth + $IO_CORE_GAP}]
-        puts "  pad ring depth ${depth} um + gap ${IO_CORE_GAP} um -> core margin ${m} um"
-        floorPlan -site $CORE_SITE -coreMarginsBy die \
-                  -r $ASPECT $TARGET_UTIL $m $m $m $m
-        place_pad_ring
-    } else {
-        floorPlan -site $CORE_SITE -r $ASPECT $TARGET_UTIL \
-                  $CORE_MARGIN $CORE_MARGIN $CORE_MARGIN $CORE_MARGIN
-    }
+    floorPlan -site $CORE_SITE -r $ASPECT $TARGET_UTIL \
+              $CORE_MARGIN $CORE_MARGIN $CORE_MARGIN $CORE_MARGIN
 
     connect_global_nets
-}
-
-###############################################################################
-# 2b. pad ring (DESIGN=chip only) -- helpers used by step_floorplan
-###############################################################################
-
-# Depth of the pad ring = the largest pad/corner dimension in the LEF
-# (pads are narrower than they are deep, so max(w,h) is the depth).
-proc pad_ring_depth {} {
-    global IO_GPIO_CELL IO_CORNER_CELL IO_POWER_CELLS
-    set depth 0
-    foreach c [concat $IO_GPIO_CELL $IO_CORNER_CELL $IO_POWER_CELLS] {
-        set sz [lindex [dbGet [dbGet -p head.libCells.name $c].size] 0]
-        foreach v $sz { if {$v > $depth} { set depth $v } }
-    }
-    return $depth
-}
-
-# Which die edge an instance sits on: left | right | bottom | top.
-proc pad_side {inst} {
-    lassign [lindex [dbGet top.fPlan.box] 0] dx1 dy1 dx2 dy2
-    lassign [lindex [dbGet $inst.box] 0] x1 y1 x2 y2
-    set cx [expr {($x1 + $x2) / 2.0}]
-    set cy [expr {($y1 + $y2) / 2.0}]
-    set d [list [list left [expr {$cx - $dx1}]] [list right  [expr {$dx2 - $cx}]] \
-                [list bottom [expr {$cy - $dy1}]] [list top [expr {$dy2 - $cy}]]]
-    return [lindex [lsort -real -index 1 $d] 0 0]
-}
-
-# How far a point is from the die edge of a given side, toward the core.
-proc inward {side pt} {
-    lassign $pt x y
-    switch $side {
-        left   { return $x }
-        right  { return [expr {-$x}] }
-        bottom { return $y }
-        top    { return [expr {-$y}] }
-    }
-}
-
-proc place_pad_ring {} {
-    global IO_FILE IO_GPIO_CELL IO_CORNER_CELL IO_FILLER_CELLS
-    global IO_POWER_CELLS IO_CONNECT_CELL
-
-    # Keep the die from floorPlan; chip.io only places pads on it.
-    loadIoFile $IO_FILE -noAdjustDieSize
-
-    # ---- Every instance named in chip.io must exist and be placed ----------
-    set fp [open $IO_FILE r]; set txt [read $fp]; close $fp
-    set bad {}
-    # (only real "(inst name=..." lines, not the examples in the header comment)
-    foreach {- name} [regexp -all -line -inline {^\s*\(inst\s+name\s*=\s*"([^"]+)"} $txt] {
-        set inst [dbGet -p top.insts.name $name]
-        if {$inst eq "0x0" || $inst eq ""} {
-            lappend bad "$name (not found)"
-        } elseif {[dbGet $inst.pStatus] eq "unplaced"} {
-            lappend bad "$name (unplaced)"
-        } else {
-            dbSet $inst.pStatus fixed
-        }
-    }
-    # ...and every signal pad in the netlist must be in chip.io.
-    foreach inst [dbGet -p2 top.insts.cell.name $IO_GPIO_CELL] {
-        if {[dbGet $inst.pStatus] eq "unplaced"} {
-            lappend bad "[dbGet $inst.name] (in netlist, missing from chip.io)"
-        }
-    }
-    if {[llength $bad]} {
-        puts "ERROR: pad ring placement problems:"
-        foreach b $bad { puts "    $b" }
-        exit 1
-    }
-
-    # ---- Orientation: core-side pins must face the core --------------------
-    # Innovus picks a default orientation per side. Check it on the signal
-    # pads (their IN pin is on the core side, PAD on the outside); if a side
-    # is backwards, rotate every pad on that side 180 degrees in place.
-    foreach s {left right bottom top} { set ok($s) 0; set wrong($s) 0 }
-    foreach inst [dbGet -p2 top.insts.cell.name $IO_GPIO_CELL] {
-        set s   [pad_side $inst]
-        set pad [lindex [dbGet [dbGet -p $inst.instTerms.name */PAD].pt] 0]
-        set in  [lindex [dbGet [dbGet -p $inst.instTerms.name */IN].pt] 0]
-        if {[inward $s $in] > [inward $s $pad]} { incr ok($s) } else { incr wrong($s) }
-    }
-    array set rot180 {R0 R180 R180 R0 R90 R270 R270 R90 MX MY MY MX MX90 MY90 MY90 MX90}
-    # Everything in the ring except corners (fillers aren't placed yet).
-    set ring_cells [concat $IO_GPIO_CELL $IO_POWER_CELLS $IO_CONNECT_CELL]
-    set flipped 0
-    foreach s {left right bottom top} {
-        if {$ok($s) && $wrong($s)} {
-            puts "ERROR: pads on the $s side have mixed orientations; fix chip.io (orientation=...)."
-            exit 1
-        }
-        if {!$wrong($s)} continue
-        puts "  pads on the $s side face outward -> rotating them 180 degrees"
-        incr flipped
-        foreach inst [dbGet top.insts] {
-            if {[lsearch -exact $ring_cells [dbGet $inst.cell.name]] < 0} continue
-            if {[pad_side $inst] ne $s} continue
-            lassign [lindex [dbGet $inst.box] 0] x1 y1
-            placeInstance [dbGet $inst.name] $x1 $y1 $rot180([dbGet $inst.orient]) -fixed
-        }
-    }
-    if {$flipped} {
-        puts "  NOTE: pads were re-oriented. Check the 4 corner cells in the GUI too:"
-        puts "        their bus rails must line up with the neighbouring pads."
-    }
-
-    # ---- Close the ring with bus slices (largest first) --------------------
-    # The last (1 um) pass uses -fillAnyGap so no sub-micron gap breaks the buses.
-    set last [lindex $IO_FILLER_CELLS end]
-    foreach c [lrange $IO_FILLER_CELLS 0 end-1] {
-        addIoFiller -cell $c -prefix IOFILL
-    }
-    addIoFiller -cell $last -prefix IOFILL -fillAnyGap
 }
 
 ###############################################################################
@@ -465,10 +242,8 @@ proc step_place_sram {} {
     set cy1 [expr {$y_bot   + $mh + $halo}]
     set cx2 [expr {$x_right - $halo}]
     set cy2 [expr {$y_top   - $halo}]
-    # (CORE_PREFIX is "u_soc/" when the soc sits inside chip_top.)
-    global CORE_PREFIX
-    puts "  core guide: ${CORE_PREFIX}dut/core0 -> ($cx1, $cy1) - ($cx2, $cy2)"
-    createGuide ${CORE_PREFIX}dut/core0 $cx1 $cy1 $cx2 $cy2
+    puts "  core guide: dut/core0 -> ($cx1, $cy1) - ($cx2, $cy2)"
+    createGuide dut/core0 $cx1 $cy1 $cx2 $cy2
 
     # FIX (dead strips): with the pins now facing the center, the strips
     # between each macro's back side and the core edge only lead away from
@@ -534,8 +309,7 @@ proc step_power {} {
               -width 3 -spacing 2 -set_to_set_distance 100 \
               -start_from bottom -switch_layer_over_obs false
 
-    # Connect stripes + follow-pin rails + macro pins. padPin also ties the core
-    # ring to the core-side pins of the vccd/vssd pads (DESIGN=chip).
+    # Connect stripes + follow-pin rails + macro pins.
     setSrouteMode -viaConnectToShape { ring stripe }
     sroute -connect { blockPin padPin padRing corePin floatingStripe } \
            -layerChangeRange { met1 met5 } \
@@ -554,13 +328,8 @@ proc step_power {} {
 # 5. place -- standard-cell placement with optimization
 ###############################################################################
 proc step_place {} {
-    global TIE_CELL HAS_SRAM SRAM_NAME HAS_PADS
-    # Unpadded blocks: let the placer put the top-level pins on the die edge.
-    # Padded chip: the top-level ports are the pads' PAD terminals, which
-    # chip.io already placed, so there are no free pins to place.
-    if {!$HAS_PADS} {
-        setPlaceMode -place_global_place_io_pins true
-    }
+    global TIE_CELL HAS_SRAM SRAM_NAME
+    setPlaceMode -place_global_place_io_pins true
     # Timing-driven global placement at high effort: spends more runtime
     # pulling cells on critical paths closer together.
     setPlaceMode -place_global_timing_effort high
@@ -725,21 +494,13 @@ proc write_gls_sdf {} {
 proc step_save {} {
     global DBS_DIR OUT_DIR DESIGN GDS_MAP STD_GDS SRAM_GDS HAS_SRAM
     global TAP_CELL ENDCAP_CELL FILLER_CELLS
-    global HAS_PADS IO_GDS IO_CORNER_CELL IO_POWER_CELLS IO_CONNECT_CELL IO_FILLER_CELLS
 
     saveDesign $DBS_DIR/${DESIGN}_final.enc
 
     # Logical netlist (timing / LEC) and an LVS netlist with power pins and
     # the physical-only cells (taps, end caps, fillers) included.
     saveNetlist $OUT_DIR/${DESIGN}_pnr_netlist.v
-    set phys_cells [concat $TAP_CELL $ENDCAP_CELL $FILLER_CELLS]
-    # Physical-only pad-ring cells (created by chip.io / addIoFiller) also
-    # belong in the LVS netlist.
-    if {$HAS_PADS} {
-        set phys_cells [concat $phys_cells $IO_CORNER_CELL $IO_POWER_CELLS \
-                               $IO_CONNECT_CELL $IO_FILLER_CELLS]
-    }
-    set phys_cells [lsort -unique $phys_cells]
+    set phys_cells [lsort -unique [concat $TAP_CELL $ENDCAP_CELL $FILLER_CELLS]]
     saveNetlist $OUT_DIR/${DESIGN}_pnr_lvs.v \
         -includePowerGround -includePhysicalCell $phys_cells
 
@@ -752,7 +513,6 @@ proc step_save {} {
 
     set merge [list $STD_GDS]
     if {$HAS_SRAM} { lappend merge $SRAM_GDS }
-    if {$HAS_PADS} { set merge [concat $merge $IO_GDS] }
     streamOut $OUT_DIR/${DESIGN}.gds \
         -mapFile $GDS_MAP \
         -merge $merge \

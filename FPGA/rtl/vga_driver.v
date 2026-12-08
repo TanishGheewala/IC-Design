@@ -18,7 +18,7 @@ module vga_driver #(parameter FRAME_WIDTH = 40, FRAME_HEIGHT = 30, FRAME_SIZE = 
     );
 
     
-    reg [11:0] framebuffer [FRAME_SIZE];
+    reg [11:0] framebuffer [0:FRAME_SIZE];
 
     integer k;
     initial begin
@@ -75,7 +75,7 @@ module vga_driver #(parameter FRAME_WIDTH = 40, FRAME_HEIGHT = 30, FRAME_SIZE = 
             color_reg <= framebuffer[pixel_address];
         end
         else begin
-            color_reg <= '0;
+            color_reg <= 0;
         end
     end
 

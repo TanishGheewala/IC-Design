@@ -5,8 +5,8 @@ set_max_fanout 20 [current_design]
 #sets a max transision time so that genus can choose sizes to keep that true
 set_max_transition 0.50 [current_design]
 
-#30MHz CLK 
-create_clock -name clk -period 33.333 [get_ports clk]
+#50MHz CLK 
+create_clock -name clk -period 20.000 [get_ports clk]
 #uncertainty is for the timing differences for things like longer wire distance 2% to 5% of clk
 set_clock_uncertainty 0.3 [get_clocks clk]
 # transiston is for ramp up time

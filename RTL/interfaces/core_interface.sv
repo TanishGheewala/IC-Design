@@ -4,7 +4,7 @@
 
 interface core_interface #(
     parameter int ROM_ADDR_WIDTH    = 13,
-    parameter int MEMORY_ADDR_WIDTH = 13
+    parameter int MEMORY_ADDR_WIDTH = 15
 )();
 
     logic clk;

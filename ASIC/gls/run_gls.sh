@@ -13,10 +13,6 @@
 #   -n pnr|genus netlist to simulate (default pnr = innovus/out/soc/soc_pnr_netlist.v)
 #   -x <file.hex>  use this program hex instead of building program/gls_test.s
 #   -w             dump waves (SHM database, open later with: simvision sim/<run>/waves.shm)
-#   -v             dump the chip's switching activity to sim/<run>/activity.vcd for the
-#                  post-route power report (ASIC/innovus/signoff.tcl reads it). Optional
-#                  window in ns of sim time:  VCD_START=2000000 VCD_STOP=3000000 ./run_gls.sh -v
-#                  (whole run if unset -- the file gets very large on a full run)
 #   -g             open the SimVision GUI (implies full debug access)
 #   -c             clean the run directory first
 #   -h             help
@@ -28,9 +24,8 @@
 #   ./run_gls.sh -m sdf -t min   # timing GLS with min delays (hold check)
 #   ./run_gls.sh -m sdf -N       # timing GLS, violations reported but no X (debug)
 #   ./run_gls.sh -n genus        # sanity re-run on the post-synthesis netlist
-#   ./run_gls.sh -m sdf -v       # timing GLS + activity.vcd for the power report
 #
-# Output lands in ASIC/gls/sim/<mode>_<netlist>/ (xrun.log, sdf_annotate.log, waves.shm, activity.vcd)
+# Output lands in ASIC/gls/sim/<mode>_<netlist>/ (xrun.log, sdf_annotate.log, waves.shm)
 #
 # NOTE: the test sends the program image (gls_test.hex, 56 bytes today) plus debug
 # commands over 9600-baud UART (~1 ms per byte), and the bootloader copies 6 KB from
@@ -72,9 +67,9 @@ RISCV_PREFIX="${RISCV_PREFIX:-riscv64-unknown-elf-}"
 # ---------------------------------------------------------------------------
 # Options
 # ---------------------------------------------------------------------------
-MODE=func; NETSEL=pnr; HEX_IN=""; WAVES=0; VCD=0; GUI=0; CLEAN=0; MTM=max; NONOTIFIER=0
-usage() { sed -n '3,39p' "$0" | sed 's/^# \{0,1\}//'; exit "${1:-0}"; }
-while getopts "m:t:Nn:x:wvgch" opt; do
+MODE=func; NETSEL=pnr; HEX_IN=""; WAVES=0; GUI=0; CLEAN=0; MTM=max; NONOTIFIER=0
+usage() { sed -n '3,34p' "$0" | sed 's/^# \{0,1\}//'; exit "${1:-0}"; }
+while getopts "m:t:Nn:x:wgch" opt; do
     case $opt in
         m) MODE=$OPTARG ;;
         t) MTM=$OPTARG ;;
@@ -82,7 +77,6 @@ while getopts "m:t:Nn:x:wvgch" opt; do
         n) NETSEL=$OPTARG ;;
         x) HEX_IN=$(cd "$(dirname "$OPTARG")" && pwd)/$(basename "$OPTARG") ;;
         w) WAVES=1 ;;
-        v) VCD=1 ;;
         g) GUI=1 ;;
         c) CLEAN=1 ;;
         h) usage 0 ;;
@@ -259,40 +253,16 @@ EOF
     XRUN_ARGS+=( -tfile async_sync.tfile )
 fi
 
-VCD_FILE="$RUN_DIR/activity.vcd"
-if [[ $VCD == 1 ]]; then
-    [[ $GUI == 1 ]] && die "-v can't be combined with -g (GUI)"
-    [[ -n ${VCD_START:-} && ! ${VCD_START} =~ ^[0-9]+$ ]] && die "VCD_START must be a whole number of ns"
-    [[ -n ${VCD_STOP:-}  && ! ${VCD_STOP}  =~ ^[0-9]+$ ]] && die "VCD_STOP must be a whole number of ns"
-    if [[ -n ${VCD_START:-} && -n ${VCD_STOP:-} ]] && (( VCD_STOP <= VCD_START )); then
-        die "VCD_STOP must be greater than VCD_START"
-    fi
-    rm -f "$VCD_FILE"
-fi
-
 if [[ $GUI == 1 ]]; then
     XRUN_ARGS+=( -access +rwc -gui )
-elif [[ $WAVES == 1 || $VCD == 1 ]]; then
-    # One Tcl input file drives both dumps: SHM waves (-w) and/or the activity VCD (-v).
-    {
-        if [[ $WAVES == 1 ]]; then
-            echo "database -open waves -shm -into waves.shm -default"
-            echo "probe -create $TOP -depth all -all -shm -database waves"
-        fi
-        if [[ $VCD == 1 ]]; then
-            # Only the chip (DUT) is dumped -- that's all the power tool needs.
-            [[ -n ${VCD_START:-} ]] && echo "run ${VCD_START} ns -absolute"
-            echo "database -open activity -vcd -into $VCD_FILE"
-            echo "probe -create $DUT_SCOPE -depth all -database activity"
-            if [[ -n ${VCD_STOP:-} ]]; then
-                echo "run ${VCD_STOP} ns -absolute"
-                echo "database -close activity"
-            fi
-        fi
-        echo "run"      # let the test finish as usual (the tb ends with \$finish)
-        echo "exit"
-    } > sim_input.tcl
-    XRUN_ARGS+=( -access +rwc -input sim_input.tcl )
+elif [[ $WAVES == 1 ]]; then
+    cat > waves.tcl <<EOF
+database -open waves -shm -into waves.shm -default
+probe -create $TOP -depth all -all -shm -database waves
+run
+exit
+EOF
+    XRUN_ARGS+=( -access +rwc -input waves.tcl )
 fi
 
 # Compile order: cell models -> SRAM model -> netlist -> interfaces -> flash model -> tb package -> tb top
@@ -353,13 +323,6 @@ else
     tviol=0   # timing checks are off in func mode
 fi
 echo "scoreboard:       ${sb_line:-<not reached>}"
-if [[ $VCD == 1 ]]; then
-    if [[ -s $VCD_FILE ]]; then
-        echo "activity VCD:     $VCD_FILE ($(du -h "$VCD_FILE" | cut -f1)) -> ASIC/signoff/run_signoff.sh soc innovus"
-    else
-        echo "activity VCD:     NOT written ($VCD_FILE)"
-    fi
-fi
 sb_n=$(sed -E 's/.*Total Errors:[[:space:]]*([0-9]+).*/\1/' <<<"$sb_line")
 if [[ $rc == 0 && $tool_err == 0 && $tb_err == 0 && $tviol == 0 && -n $sb_line && $sb_n == 0 ]]; then
     echo "RESULT:           PASS"

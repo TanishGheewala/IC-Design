@@ -187,9 +187,11 @@ module core #(
         rf_if.rs2_addr  = dec_if.rs2_addr;
         rf_if.rd_addr   = dec_if.rd_addr;
 
-        // Commit only after the SRAM wait cycle has completed.
-        rf_if.reg_write = dec_if.reg_write &&
-                          (clk_delay == 2'd1);
+        // Commit non-loads after ROM wait; loads wait one extra cycle for data SRAM read.
+        if (dec_if.wb_sel == 2'b01)
+            rf_if.reg_write = dec_if.reg_write && (clk_delay == 2'd2);
+        else
+            rf_if.reg_write = dec_if.reg_write && (clk_delay == 2'd1);
 
         if (core_if.core_halt)
         begin

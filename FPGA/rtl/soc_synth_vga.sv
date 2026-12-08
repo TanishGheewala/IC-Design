@@ -1,7 +1,7 @@
 /*
 *   soc top module for vga demo
 */
-module soc_synth_top (
+module soc_synth_vga (
     input logic clk,
     input logic rst_n,
     input logic rx,
@@ -12,6 +12,7 @@ module soc_synth_top (
     output logic cs_n,
     input logic [9:0] gpio_in,
     output logic [9:0] gpio_out,
+    output logic [9:0] gpio_oe,
     output logic hs,
     output logic vs,
     output logic [3:0] red,

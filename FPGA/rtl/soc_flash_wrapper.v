@@ -2,7 +2,7 @@
 *   soc + flash wrapper for vivado block design to connect to arm core on zynq platform
 *   
 *   using direct connection to spi in wrapper so no need to
-^   have spi pins output
+*   have spi pins output
 */
 module soc_flash_wrapper (
     input wire clk,
@@ -17,7 +17,7 @@ module soc_flash_wrapper (
     output wire [3:0] blue
 );
 
-    //gpio and flash wries
+    //gpio and flash wires
     wire [9:0] gpio_in;
     wire [9:0] gpio_out;
     wire [9:0] gpio_oe;
@@ -27,7 +27,7 @@ module soc_flash_wrapper (
     wire cs_n;
 
     //soc
-    soc_synth_top soc(
+    soc_synth_vga soc(
         .clk(clk),
         .rst_n(rst_n),
         .rx(rx),
@@ -46,18 +46,23 @@ module soc_flash_wrapper (
         .blue(blue)
     );
 
+    // Explicit Xilinx IOBUF primitives so input pins never get trimmed
     genvar i;
     generate
         for (i = 0; i < 10; i = i + 1) begin : gen_gpio_pads
-            assign gpio_inout[i] = gpio_oe[i] ? gpio_out[i] : 1'bz;
-            assign gpio_in[i] = gpio_inout[i];
+            IOBUF gpio_iobuf (
+                .O  (gpio_in[i]),
+                .IO (gpio_inout[i]),
+                .I  (gpio_out[i]),
+                .T  (~gpio_oe[i])
+            );
         end
     endgenerate
 
     //flash model with 6KB mem
     spi_flash_model #(
         .MEM_BYTES(6144),
-        .INIT_FILE("/home/tachyon/senior_design/FPGA/programs/compiled_programs/flash_led.hex")
+        .INIT_FILE("/home/tachyon/senior_design/FPGA/programs/compiled_programs/vga_test.hex")
     )
     flash_memory(
         .clk(clk),

@@ -1,7 +1,6 @@
 #!/usr/bin/env bash
 # Launch the Innovus P&R flow.
-#   Usage: ./run_innovus.sh <design>      (design = alu | core | system | soc | chip)
-#   chip = soc + I/O pad ring (ASIC/padframe/)
+#   Usage: ./run_innovus.sh <design>      (design = alu | core | system | soc)
 #   Default design is "alu" (Person 1's first milestone netlist).
 set -e
 export DESIGN=${1:-alu}
