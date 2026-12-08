@@ -1,20 +1,44 @@
-## White LEDs (GPIO[6:0] -> led_0[6:0], 1.2V Bank)
-set_property PACKAGE_PIN AF5 [get_ports {led_0[0]}]
-set_property PACKAGE_PIN AE7 [get_ports {led_0[1]}]
-set_property PACKAGE_PIN AH2 [get_ports {led_0[2]}]
-set_property PACKAGE_PIN AE5 [get_ports {led_0[3]}]
-set_property PACKAGE_PIN AH1 [get_ports {led_0[4]}]
-set_property PACKAGE_PIN AE4 [get_ports {led_0[5]}]
-set_property PACKAGE_PIN AG1 [get_ports {led_0[6]}]
-set_property IOSTANDARD LVCMOS12 [get_ports {led_0[*]}]
+# ============================================================================
+# Digilent Pmod VGA on AUP-ZU3 PmodA (J1) + PmodB (J2) - LVCMOS33
+# (Verify GND/3V3 alignment on the Pmod+ silkscreen before plugging in!)
+# ============================================================================
 
-## PMOD JA Pins 1-3 (GPIO[9:7] -> pmod_0[2:0], 3.3V Bank)
-set_property PACKAGE_PIN J12 [get_ports {pmod_0[0]}]
-set_property PACKAGE_PIN H12 [get_ports {pmod_0[1]}]
-set_property PACKAGE_PIN H11 [get_ports {pmod_0[2]}]
-set_property IOSTANDARD LVCMOS33 [get_ports {pmod_0[*]}]
+# Header J1 -> PmodA (Red[3:0] on top row, Blue[3:0] on bottom row)
+set_property -dict { PACKAGE_PIN J12 IOSTANDARD LVCMOS33 } [get_ports { red[0]   }]; # JA Pin 1
+set_property -dict { PACKAGE_PIN H12 IOSTANDARD LVCMOS33 } [get_ports { red[1]   }]; # JA Pin 2
+set_property -dict { PACKAGE_PIN H11 IOSTANDARD LVCMOS33 } [get_ports { red[2]   }]; # JA Pin 3
+set_property -dict { PACKAGE_PIN G10 IOSTANDARD LVCMOS33 } [get_ports { red[3]   }]; # JA Pin 4
 
-## Bitstream Configuration
-set_property BITSTREAM.CONFIG.UNUSEDPIN PULLUP [current_design]
-set_property BITSTREAM.CONFIG.OVERTEMPSHUTDOWN ENABLE [current_design]
-set_property BITSTREAM.GENERAL.COMPRESS TRUE [current_design]
+set_property -dict { PACKAGE_PIN K13 IOSTANDARD LVCMOS33 } [get_ports { blue[0]  }]; # JA Pin 7
+set_property -dict { PACKAGE_PIN K12 IOSTANDARD LVCMOS33 } [get_ports { blue[1]  }]; # JA Pin 8
+set_property -dict { PACKAGE_PIN J11 IOSTANDARD LVCMOS33 } [get_ports { blue[2]  }]; # JA Pin 9
+set_property -dict { PACKAGE_PIN J10 IOSTANDARD LVCMOS33 } [get_ports { blue[3]  }]; # JA Pin 10
+
+# Header J2 -> PmodB (Green[3:0] on top row, HS/VS on bottom row)
+set_property -dict { PACKAGE_PIN E12 IOSTANDARD LVCMOS33 } [get_ports { green[0] }]; # JB Pin 1
+set_property -dict { PACKAGE_PIN D11 IOSTANDARD LVCMOS33 } [get_ports { green[1] }]; # JB Pin 2
+set_property -dict { PACKAGE_PIN B11 IOSTANDARD LVCMOS33 } [get_ports { green[2] }]; # JB Pin 3
+set_property -dict { PACKAGE_PIN A10 IOSTANDARD LVCMOS33 } [get_ports { green[3] }]; # JB Pin 4
+
+set_property -dict { PACKAGE_PIN C11 IOSTANDARD LVCMOS33 } [get_ports { hs       }]; # JB Pin 7
+set_property -dict { PACKAGE_PIN B10 IOSTANDARD LVCMOS33 } [get_ports { vs       }]; # JB Pin 8
+# (JB Pin 9 = A12, Pin 10 = A11 are NC on Digilent Pmod VGA)
+
+# ============================================================================
+# Bidirectional GPIO[9:0] - LVCMOS33
+# ============================================================================
+
+# GPIO[3:0] -> Servo Header (accessible even with Pmod VGA plugged in)
+# (Remove PULLDOWN true if you want floating/external pull-ups instead)
+set_property -dict { PACKAGE_PIN A15 IOSTANDARD LVCMOS33 PULLDOWN true } [get_ports { gpio_inout[0] }]; # Servo 0
+set_property -dict { PACKAGE_PIN B15 IOSTANDARD LVCMOS33 PULLDOWN true } [get_ports { gpio_inout[1] }]; # Servo 1
+set_property -dict { PACKAGE_PIN B14 IOSTANDARD LVCMOS33 PULLDOWN true } [get_ports { gpio_inout[2] }]; # Servo 2
+set_property -dict { PACKAGE_PIN A14 IOSTANDARD LVCMOS33 PULLDOWN true } [get_ports { gpio_inout[3] }]; # Servo 3
+
+# GPIO[9:4] -> JAB (middle 6 pins of Pmod+ header)
+set_property -dict { PACKAGE_PIN F12 IOSTANDARD LVCMOS33 } [get_ports { gpio_inout[4] }]; # JAB 0
+set_property -dict { PACKAGE_PIN G11 IOSTANDARD LVCMOS33 } [get_ports { gpio_inout[5] }]; # JAB 1
+set_property -dict { PACKAGE_PIN E10 IOSTANDARD LVCMOS33 } [get_ports { gpio_inout[6] }]; # JAB 2
+set_property -dict { PACKAGE_PIN D10 IOSTANDARD LVCMOS33 } [get_ports { gpio_inout[7] }]; # JAB 3
+set_property -dict { PACKAGE_PIN F10 IOSTANDARD LVCMOS33 } [get_ports { gpio_inout[8] }]; # JAB 4
+set_property -dict { PACKAGE_PIN F11 IOSTANDARD LVCMOS33 } [get_ports { gpio_inout[9] }]; # JAB 5

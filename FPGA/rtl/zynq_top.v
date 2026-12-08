@@ -1,21 +1,27 @@
 module zynq_top (
     input  wire       clk,
     input  wire       rst_n,
-    output wire [6:0] led,    // GPIO[6:0] -> 7 White LEDs
-    inout  wire [2:0] pmod,   // GPIO[9:7] -> 3 Bidirectional PMOD pins
+    inout  wire [9:0] gpio_inout, // All 10 bidirectional GPIOs
     output wire       tx,
-    input  wire       rx
+    input  wire       rx,
+    output wire       hs,
+    output wire       vs,
+    output wire [3:0] red,
+    output wire [3:0] green,
+    output wire [3:0] blue
 );
-    wire [6:0] led_w;
 
     soc_flash_wrapper soc (
         .clk        (clk),
         .rst_n      (rst_n),
         .rx         (rx),
         .tx         (tx),
-        .gpio_inout ({pmod, led_w})  // Bits [9:7] = pmod, Bits [6:0] = led_w
+        .gpio_inout (gpio_inout),
+        .hs         (hs),
+        .vs         (vs),
+        .red        (red),
+        .green      (green),
+        .blue       (blue)
     );
-
-    assign led = led_w;
 
 endmodule
