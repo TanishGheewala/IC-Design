@@ -6,7 +6,7 @@ import time
 # ==============================================================================
 PORT         = "/dev/serial/by-id/usb-Xilinx_JTAG+Serial_88022500034C-if01-port0"
 BAUD_RATE    = 9600
-HEX_FILE     = "flash_led_3.hex"
+HEX_FILE     = "pong.hex"
 
 COUNT_WIDTH  = 4       # debug_controller_v2 expects 32-bit (4 bytes)
 COUNT_ENDIAN = "big"   # BYTE_0 -> rx_word[31:24]

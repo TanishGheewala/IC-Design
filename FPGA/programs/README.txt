@@ -12,4 +12,9 @@ This folder contains the programs for demo on the fpga
 
     NOTE: the FPGA flash model (FPGA/rtl/flash_model_fpga.sv) is BYTE-wide (logic [7:0] mem),
     so the hex must be one byte per entry, little-endian (objcopy's default).
-    Do NOT use --verilog-data-width=4: $readmemh would keep only the low byte of each word.
+    Do NOT use --verilog-data-width=4: $readmemh would keep only the low byte of each word.R
+
+Reset Core (use in xsdb console in Vitis):
+mwr 0xFF0A0054 0x00000000
+mwr 0xFF0A0054 0x80000000
+
