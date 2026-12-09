@@ -1275,6 +1275,8 @@ add mapped point dut/core0/pc[9]/q dut/core0/pc_reg[9]/Q -type DFF DFF
 add mapped point dut/core0/pc[10]/q dut/core0/pc_reg[10]/Q -type DFF DFF
 add mapped point dut/core0/pc[11]/q dut/core0/pc_reg[11]/Q -type DFF DFF
 add mapped point dut/core0/pc[12]/q dut/core0/pc_reg[12]/Q -type DFF DFF
+add mapped point dut/core0/pc[13]/q dut/core0/pc_reg[13]/Q -type DFF DFF
+add mapped point dut/core0/pc[14]/q dut/core0/pc_reg[14]/Q -type DFF DFF
 add mapped point dut/debug_con/REC/bit_counter[0]/q dut/debug_con/REC/bit_counter_reg[0]/Q -type DFF DFF
 add mapped point dut/debug_con/REC/bit_counter[1]/q dut/debug_con/REC/bit_counter_reg[1]/Q -type DFF DFF
 add mapped point dut/debug_con/REC/bit_counter[2]/q dut/debug_con/REC/bit_counter_reg[2]/Q -type DFF DFF
