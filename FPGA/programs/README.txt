@@ -5,16 +5,33 @@ This folder contains the programs for demo on the fpga
         - 
 
     To compile from asm to readable .hx file:
-        1. cd to directory for file u want to compile
-        2. riscv64-unknown-elf-as -march=rv32i -mabi=ilp32  {program_name}.s -o {program_name}.o
-        3. riscv64-unknown-elf-ld -m elf32lriscv -T {program_name}_linker.ld {program_name}.o -o {program_name}.elf
-        4. riscv64-unknown-elf-objcopy -O verilog {program_name}.elf {program_name}.hex
+        riscv64-unknown-elf-gcc -march=rv32i -mabi=ilp32 -Os -ffreestanding -nostdlib -T fpga_linker.ld pong.c -o pong.elf
+        riscv64-unknown-elf-objcopy -O verilog pong.elf pong.hex
 
-    NOTE: the FPGA flash model (FPGA/rtl/flash_model_fpga.sv) is BYTE-wide (logic [7:0] mem),
-    so the hex must be one byte per entry, little-endian (objcopy's default).
-    Do NOT use --verilog-data-width=4: $readmemh would keep only the low byte of each word.R
+    To send to chip:
+        python3 program_soc.py pong.hex
 
 Reset Core (use in xsdb console in Vitis):
-mwr 0xFF0A0054 0x00000000
-mwr 0xFF0A0054 0x80000000
+    mwr 0xFF0A0054 0x00000000
+    mwr 0xFF0A0054 0x80000000
 
+
+Debug Soc Script:
+
+# Snapshot: PC + all 32 registers + GPIO (0x1000..0x1008) + first 64B of RAM
+python3 debug_soc.py
+
+# Just PC + all 32 registers
+python3 debug_soc.py regs
+
+# Read 64 bytes of data_memory starting at 0x07C0 (top of stack!)
+python3 debug_soc.py mem 0x07C0 64
+
+# Read GPIO DIR / OUT / IN
+python3 debug_soc.py gpio
+
+# Read first 16 VGA pixels starting at 0x4000
+python3 debug_soc.py mem 0x4000 64
+
+# Inspect without resuming the CPU afterward
+python3 debug_soc.py regs --stay-halted

@@ -46,10 +46,6 @@ int main() {
 
     bool game_on = true;
     uint32_t tick = 0;
-
-    // Ball speed divider:
-    // (tick & 3u) == 0 means ball moves once every 4 frames (relaxed speed)
-    // (tick & 1u) == 0 was once every 2 frames
     const uint32_t BALL_SPEED_MASK = 3u;
 
     while(game_on == true) {
@@ -75,36 +71,45 @@ int main() {
         if ((btns & (1u << 2)) && (p2_y > 0))                 p2_y--;
         if ((btns & (1u << 3)) && (p2_y < (height - p_size))) p2_y++;
 
-        // Update ball at slower speed
+        // Update ball
         if ((tick & BALL_SPEED_MASK) == 0) {
-            if (ball_x >= width - 1)  ball_dx = -1;
-            else if (ball_x <= 0)     ball_dx = 1;
-
-            if (ball_y >= height - 1) ball_dy = -1;
-            else if (ball_y <= 0)     ball_dy = 1;
-
-            // Paddle collisions
-            if ((ball_x == p1_x + 1) && (ball_dx < 0) &&
-                (ball_y >= p1_y) && (ball_y < p1_y + p_size)) {
-                ball_dx = 1;
-            }
-
-            if ((ball_x == p2_x - 1) && (ball_dx > 0) &&
-                (ball_y >= p2_y) && (ball_y < p2_y + p_size)) {
+            // Left/right walls reset ball to center
+            if (ball_x >= width - 1) {
+                ball_x  = 20;
+                ball_y  = 15;
                 ball_dx = -1;
             }
+            else if (ball_x <= 0) {
+                ball_x  = 20;
+                ball_y  = 15;
+                ball_dx = 1;
+            }
+            else {
+                // Top/bottom walls bounce
+                if (ball_y >= height - 1) ball_dy = -1;
+                else if (ball_y <= 0)     ball_dy = 1;
 
-            ball_y += ball_dy;
-            ball_x += ball_dx;
+                // Paddle collisions
+                if ((ball_x == p1_x + 1) && (ball_dx < 0) &&
+                    (ball_y >= p1_y) && (ball_y < p1_y + p_size)) {
+                    ball_dx = 1;
+                }
+
+                if ((ball_x == p2_x - 1) && (ball_dx > 0) &&
+                    (ball_y >= p2_y) && (ball_y < p2_y + p_size)) {
+                    ball_dx = -1;
+                }
+
+                ball_y += ball_dy;
+                ball_x += ball_dx;
+            }
         }
 
-        // Draw paddles (Crisp White)
+        // Draw paddles & ball
         for(int p = 0; p < p_size; p++) {
             pong_frame[p1_y + p][p1_x] = 0x0FFF;
             pong_frame[p2_y + p][p2_x] = 0x0FFF;
         }
-
-        // Draw ball (Clean White)
         pong_frame[ball_y][ball_x] = 0x0FFF;
     }
 }

@@ -9,7 +9,8 @@ BAUD_RATE    = 9600
 HEX_FILE     = "pong.hex"
 
 COUNT_WIDTH  = 4       # debug_controller_v2 expects 32-bit (4 bytes)
-COUNT_ENDIAN = "big"   # BYTE_0 -> rx_word[31:24]
+COUNT_ENDIAN = "big"   # BYTE
+xsdb% mwr 0xFF0A0054 0x00000000_0 -> rx_word[31:24]
 
 BYTE_DELAY   = 0.005   # 5 ms pause between bytes
 BOOT_WAIT    = 2.00    # Wait for BOOTLOAD flash write to finish before resuming
