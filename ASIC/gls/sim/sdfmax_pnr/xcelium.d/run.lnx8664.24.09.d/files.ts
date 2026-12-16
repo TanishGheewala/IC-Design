@@ -1,7 +1,7 @@
 1795136995 /tapeout/IC-Design/ASIC/sky130_ref/primitives.v
 1795568538 /tapeout/IC-Design/ASIC/sky130_ref/sky130_fd_sc_hd.v
 1795136995 /tapeout/IC-Design/RTL/memory/sky130_sram_2kbyte_1rw1r_32x512_8.v
-1795560894 /tapeout/IC-Design/ASIC/innovus/out/soc/soc_pnr_netlist.v
+1796779548 /tapeout/IC-Design/ASIC/innovus/out/soc/soc_pnr_netlist.v
 1794256390 /tapeout/IC-Design/RTL/SoC/soc_interface.sv
 1795464227 /tapeout/IC-Design/ASIC/gls/tb/core_probe.sv
 1794358623 /tapeout/IC-Design/RTL/memory/spi_flash_model.sv
